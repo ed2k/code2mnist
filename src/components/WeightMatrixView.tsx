@@ -1,18 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import {
+  FtlcPipelineResult,
+  NUM_BINS,
   NUM_CLASSES,
-  NUM_FEATURES,
-  PipelineResult,
-  WEIGHT_ABS_MAX,
-  WEIGHT_BYTES,
-  WEIGHT_BYTES_STR,
-  WEIGHT_EXACT_DIGITS,
-  WEIGHT_MATRIX,
-  WEIGHT_MATRIX_BIGINT,
-} from '../lib/classifier';
+  WEIGHT_BANKS,
+} from '../lib/ftlcModels';
 
 interface WeightMatrixViewProps {
-  pipeline: PipelineResult;
+  pipeline: FtlcPipelineResult;
 }
 
 function matrixColor(value: number, absMax: number): string {
@@ -33,42 +28,53 @@ function matrixColor(value: number, absMax: number): string {
 
 export const WeightMatrixView: React.FC<WeightMatrixViewProps> = ({ pipeline }) => {
   const [viewMode, setViewMode] = useState<'weights' | 'contributions'>('weights');
-  const [selected, setSelected] = useState<{ d: number; m: number }>({
+  const [selected, setSelected] = useState<{ d: number; k: number }>({
     d: pipeline.prediction,
-    m: 0,
+    k: 0,
   });
+
+  const bank = WEIGHT_BANKS[pipeline.model];
+  const activePass = pipeline.passes[pipeline.activePassIndex];
 
   const contribAbsMax = useMemo(() => {
     let mx = 0;
     for (let d = 0; d < NUM_CLASSES; d++) {
-      for (let m = 0; m < NUM_FEATURES; m++) {
-        mx = Math.max(mx, Math.abs(pipeline.contributions[d][m]));
+      const row = activePass.contributions[d];
+      for (let k = 0; k < NUM_BINS; k++) {
+        const a = Math.abs(row[k]);
+        if (a > mx) mx = a;
       }
     }
     return mx || 1;
-  }, [pipeline.contributions]);
+  }, [activePass.contributions]);
 
-  const { d, m } = selected;
-  const char = WEIGHT_BYTES_STR[m];
-  const byteVal = WEIGHT_BYTES[m];
-  const exp = 11 + d;
-  const bigVal = WEIGHT_MATRIX_BIGINT[d][m];
-  const exactDigits = WEIGHT_EXACT_DIGITS[d][m];
-  const featureVal = pipeline.features[m];
-  const termContrib = pipeline.contributions[d][m];
-  const hexVal =
-    (bigVal < 0n ? '-' : '') + '0x' + (bigVal < 0n ? -bigVal : bigVal).toString(16).toUpperCase();
+  const { d, k } = selected;
+  const meta = bank.meta[k];
+  const weightVal = bank.weights[d][k];
+  const featureVal = activePass.binFeatures[k];
+  const rawBin = activePass.bins[k];
+  const contribVal = activePass.contributions[d][k];
+  const byteCount = pipeline.model === 'stroke' ? 384 : 278;
 
   return (
     <section id="weights" className="py-14 border-t border-[#E2E8F0]">
       <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4 mb-6">
         <div>
           <h2 className="text-2xl md:text-[28px] font-semibold tracking-tight text-[#0F172A]">
-            57-Byte Overflow Weight Matrix
+            LCG-Decoded Weight Bank
           </h2>
           <p className="text-sm text-[#475569] mt-1 max-w-2xl">
-            Raising 57 printable ASCII bytes to powers <code className="font-mono text-[13px] text-[#0F172A]">11..20</code> overflows signed 64-bit integers,
-            expanding 57 characters into 570 signed weights via <code className="font-mono text-[13px] text-[#0F172A]">BigInt.asIntN(64, byte ** exp)</code>.
+            {pipeline.model === 'stroke' ? (
+              <>
+                <strong className="font-medium text-[#0F172A]">384 ASCII characters</strong> pack 128 base-256 seeds (3 bytes/bin)
+                that expand via the 32-bit LCG <code className="font-mono text-[13px] text-[#0F172A]">r *= 1664525</code> into 1,280 signed weights.
+              </>
+            ) : (
+              <>
+                <strong className="font-medium text-[#0F172A]">278 ASCII characters</strong> pack 128 base-97 seeds (2 or 3 bytes/bin)
+                that expand via the 32-bit LCG <code className="font-mono text-[13px] text-[#0F172A]">r *= 1664525</code> into 1,280 signed weights.
+              </>
+            )}
           </p>
         </div>
 
@@ -82,7 +88,7 @@ export const WeightMatrixView: React.FC<WeightMatrixViewProps> = ({ pipeline }) 
                 : 'text-[#475569] hover:text-[#0F172A]'
             }`}
           >
-            Weights W[d, m]
+            Weights W[d, k]
           </button>
           <button
             type="button"
@@ -93,76 +99,60 @@ export const WeightMatrixView: React.FC<WeightMatrixViewProps> = ({ pipeline }) 
                 : 'text-[#475569] hover:text-[#0F172A]'
             }`}
           >
-            Live Contribution W × f
+            Contribution W × f
           </button>
         </div>
       </div>
 
-      {/* Scrollable Heatmap Grid */}
       <div className="bg-white border border-[#E2E8F0] rounded-lg p-4 overflow-x-auto">
         <div className="min-w-[820px]">
-          {/* ASCII Character Column Headers */}
-          <div className="grid grid-cols-[64px_repeat(57,minmax(0,1fr))] gap-[1px] mb-1">
-            <div className="text-[11px] font-mono text-[#64748B] flex items-end pb-1">
-              d \ byte
-            </div>
-            {WEIGHT_BYTES_STR.split('').map((ch, idx) => (
-              <button
-                key={idx}
-                type="button"
-                onClick={() => setSelected((prev) => ({ d: prev.d, m: idx }))}
-                title={`Index ${idx}: '${ch}' (ASCII ${WEIGHT_BYTES[idx]})`}
-                className={`text-[10px] font-mono h-5 flex items-center justify-center rounded-xs transition-colors ${
-                  idx === m
-                    ? 'bg-[#0F172A] text-white'
-                    : ch === '0' || ch === ' '
-                    ? 'text-[#B45309] font-semibold hover:bg-[#FEF3C7]'
-                    : 'text-[#64748B] hover:bg-[#F1F5F9]'
-                }`}
-              >
-                {ch === ' ' ? '␣' : ch}
-              </button>
-            ))}
+          {/* Band group labels */}
+          <div className="grid grid-cols-[52px_repeat(4,minmax(0,1fr))] gap-1 mb-1.5 text-[10px] font-mono text-[#64748B]">
+            <div />
+            <div className="border-b border-[#E2E8F0] pb-0.5 text-center">Band 0 (k=0..31)</div>
+            <div className="border-b border-[#E2E8F0] pb-0.5 text-center">Band 1 (k=32..63)</div>
+            <div className="border-b border-[#E2E8F0] pb-0.5 text-center">Band 2 (k=64..95)</div>
+            <div className="border-b border-[#E2E8F0] pb-0.5 text-center">Band 3 (k=96..127)</div>
           </div>
 
-          {/* 10 Rows (Digits 0–9) */}
+          {/* 10 Rows × 128 Columns */}
           <div className="flex flex-col gap-[2px]">
             {Array.from({ length: NUM_CLASSES }, (_, row) => {
               const isWinner = !pipeline.isBlank && row === pipeline.prediction;
               return (
                 <div
                   key={row}
-                  className="grid grid-cols-[64px_repeat(57,minmax(0,1fr))] gap-[1px] items-center"
+                  className="grid grid-cols-[52px_repeat(128,minmax(0,1fr))] gap-0 items-center"
                 >
                   <button
                     type="button"
-                    onClick={() => setSelected((prev) => ({ d: row, m: prev.m }))}
-                    className={`text-xs font-mono tabular-nums text-left pr-2 h-6 flex items-center gap-1.5 whitespace-nowrap ${
+                    onClick={() => setSelected((prev) => ({ d: row, k: prev.k }))}
+                    className={`text-xs font-mono tabular-nums text-left pr-2 h-5 flex items-center whitespace-nowrap ${
                       isWinner ? 'text-[#1D4ED8] font-semibold' : 'text-[#475569]'
                     }`}
                   >
-                    <span>d={row}</span>
-                    <span className="text-[10px] text-[#94A3B8]">^{11 + row}</span>
+                    d={row}
                   </button>
-                  {Array.from({ length: NUM_FEATURES }, (_, col) => {
+                  {Array.from({ length: NUM_BINS }, (_, col) => {
                     const val =
                       viewMode === 'weights'
-                        ? WEIGHT_MATRIX[row][col]
-                        : pipeline.contributions[row][col];
+                        ? bank.weights[row][col]
+                        : activePass.contributions[row][col];
                     const absMax =
-                      viewMode === 'weights' ? WEIGHT_ABS_MAX : contribAbsMax;
-                    const isSel = row === d && col === m;
+                      viewMode === 'weights' ? bank.absMax : contribAbsMax;
+                    const isSel = row === d && col === k;
+                    const bandGap = col > 0 && col % 32 === 0 ? 'ml-1' : '';
                     return (
                       <button
                         key={col}
                         type="button"
-                        onClick={() => setSelected({ d: row, m: col })}
-                        onMouseEnter={() => setSelected({ d: row, m: col })}
+                        onClick={() => setSelected({ d: row, k: col })}
+                        onMouseEnter={() => setSelected({ d: row, k: col })}
                         style={{ backgroundColor: matrixColor(val, absMax) }}
-                        className={`h-6 w-full rounded-[1px] transition-transform ${
+                        className={`h-5 w-full ${bandGap} ${
                           isSel ? 'ring-2 ring-[#0F172A] z-10 relative' : ''
                         }`}
-                        aria-label={`Digit ${row}, byte ${col} (${WEIGHT_BYTES_STR[col]}): ${val.toExponential(2)}`}
+                        aria-label={`Digit ${row}, bin ${col}: ${val.toExponential(2)}`}
                       />
                     );
                   })}
@@ -172,45 +162,55 @@ export const WeightMatrixView: React.FC<WeightMatrixViewProps> = ({ pipeline }) 
           </div>
         </div>
 
-        {/* Selected Cell Inspector */}
+        {/* Selected Entry Inspector */}
         <div className="mt-4 pt-4 border-t border-[#E2E8F0] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
           <div>
-            <div className="text-[#64748B]">Selected entry</div>
+            <div className="text-[#64748B]">Stroke bin</div>
             <div className="font-mono tabular-nums text-[#0F172A] text-sm font-medium mt-0.5">
-              W[{d}, {m}] · '{char === ' ' ? '␣' : char}' (ASCII {byteVal})<sup>{exp}</sup>
+              k={k} · band {meta.band}, col {meta.col}, dir {meta.dir}
             </div>
-            <div className="text-[#64748B] mt-0.5">
-              Exact integer has {exactDigits} decimal digits
-            </div>
-          </div>
-
-          <div className="lg:col-span-2">
-            <div className="text-[#64748B]">Signed 64-bit wrap (BigInt.asIntN)</div>
-            <div className="font-mono tabular-nums text-[#0F172A] text-sm font-medium mt-0.5 break-all">
-              {bigVal.toString()}
-            </div>
-            <div className="font-mono tabular-nums text-[#64748B] mt-0.5">
-              {hexVal}
-              {bigVal === 0n && ' · Divisible by 2⁶⁴ (annihilated)'}
+            <div className="text-[#64748B] font-mono mt-0.5">
+              θ = {(((meta.angleRad * 180) / Math.PI) % 360).toFixed(1)}°
             </div>
           </div>
 
           <div>
-            <div className="text-[#64748B]">Term contribution (W × f[{m}])</div>
+            <div className="text-[#64748B]">ASCII seed ({pipeline.model === 'stroke' ? 'base-256' : 'base-97'})</div>
             <div className="font-mono tabular-nums text-[#0F172A] text-sm font-medium mt-0.5">
-              {termContrib >= 0 ? '+' : ''}
-              {(termContrib / 1e17).toFixed(4)} × 10¹⁷
+              &quot;{meta.chunk}&quot; → r₀ = {meta.seed.toLocaleString()}
             </div>
-            <div className="font-mono tabular-nums text-[#64748B] mt-0.5">
-              f[{m}] = {featureVal.toExponential(2)}
+            <div className="text-[#64748B] font-mono mt-0.5">
+              scale byte: s − 31 = {meta.scale}
+            </div>
+          </div>
+
+          <div>
+            <div className="text-[#64748B]">LCG weight for digit {d}</div>
+            <div className="font-mono tabular-nums text-[#0F172A] text-sm font-medium mt-0.5">
+              {weightVal.toLocaleString()}
+            </div>
+            <div className="text-[#64748B] font-mono mt-0.5">
+              step {10 - d} of 10 ({byteCount} B table)
+            </div>
+          </div>
+
+          <div>
+            <div className="text-[#64748B]">Live contribution (W × f[{k}])</div>
+            <div className="font-mono tabular-nums text-[#0F172A] text-sm font-medium mt-0.5">
+              {contribVal >= 0 ? '+' : ''}
+              {(contribVal / 1e10).toFixed(3)} × 10¹⁰
+            </div>
+            <div className="text-[#64748B] font-mono mt-0.5">
+              b={rawBin.toFixed(0)} · f={featureVal.toFixed(1)}
             </div>
           </div>
         </div>
       </div>
 
       <p className="text-xs text-[#64748B] mt-3">
-        Notice columns <code className="font-mono text-[#B45309]">'0'</code> (48 = 3×2⁴, zero for exp ≥ 16) and{' '}
-        <code className="font-mono text-[#B45309]">'␣'</code> (32 = 2⁵, zero for exp ≥ 13): powers of two wrap straight to exact zero modulo 2⁶⁴.
+        Notice the sign convention: C evaluates <code className="font-mono text-[#0F172A]">S[j]</code> descending and returns{' '}
+        <code className="font-mono text-[#0F172A]">9 - argmax(S)</code>. Here rows are already mapped to digits{' '}
+        <code className="font-mono text-[#0F172A]">d = 0..9</code> so highest row wins.
       </p>
     </section>
   );

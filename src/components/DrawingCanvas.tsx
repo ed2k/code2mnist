@@ -1,16 +1,19 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Eraser, Pen, RotateCcw, Crosshair } from 'lucide-react';
-import { IMG_SIZE } from '../lib/classifier';
+import { Eraser, Pen, RotateCcw, RotateCw, Crosshair } from 'lucide-react';
+import { IMG_SIZE } from '../lib/ftlcModels';
 import { DIGIT_PRESETS } from '../lib/digitPresets';
+import { LETTER_PRESETS } from '../lib/letterPresets';
 
 interface DrawingCanvasProps {
   grid: Float64Array;
   onChange: (next: Float64Array) => void;
+  presetMode: 'digits' | 'letters';
   activePreset: number | null;
-  onSelectPreset: (digit: number) => void;
+  onSelectPreset: (index: number) => void;
   autoCenter: boolean;
   onToggleAutoCenter: () => void;
   onApplyCenter: () => void;
+  onRotate90: () => void;
   showNormalized: boolean;
   displayedGrid: Float64Array;
 }
@@ -18,11 +21,13 @@ interface DrawingCanvasProps {
 export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
   grid,
   onChange,
+  presetMode,
   activePreset,
   onSelectPreset,
   autoCenter,
   onToggleAutoCenter,
   onApplyCenter,
+  onRotate90,
   showNormalized,
   displayedGrid,
 }) => {
@@ -191,11 +196,20 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
           </button>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={onRotate90}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#334155] bg-white border border-[#CBD5E1] rounded-md hover:bg-[#F1F5F9] transition-colors whitespace-nowrap shrink-0"
+            title="Rotate drawing 90° clockwise"
+          >
+            <RotateCw className="w-3.5 h-3.5" />
+            90°
+          </button>
           <button
             type="button"
             onClick={onApplyCenter}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#334155] bg-white border border-[#CBD5E1] rounded-md hover:bg-[#F1F5F9] transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#334155] bg-white border border-[#CBD5E1] rounded-md hover:bg-[#F1F5F9] transition-colors whitespace-nowrap shrink-0"
             title="Scale bounding box to 20×20 and center mass"
           >
             <Crosshair className="w-3.5 h-3.5" />
@@ -204,7 +218,7 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
           <button
             type="button"
             onClick={handleClear}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#334155] bg-white border border-[#CBD5E1] rounded-md hover:bg-[#F1F5F9] transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#334155] bg-white border border-[#CBD5E1] rounded-md hover:bg-[#F1F5F9] transition-colors whitespace-nowrap shrink-0"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             Clear
@@ -278,26 +292,48 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
         </label>
       </div>
 
-      {/* Preset Digits 0–9 */}
+      {/* Preset Digits 0–9 or Letters A–Z */}
       <div className="flex flex-col gap-2 pt-2 border-t border-[#E2E8F0]">
-        <span className="text-xs text-[#64748B]">Load sample digit</span>
-        <div className="grid grid-cols-10 gap-1">
-          {DIGIT_PRESETS.map((_, d) => (
-            <button
-              key={d}
-              type="button"
-              onClick={() => onSelectPreset(d)}
-              className={`h-9 text-sm font-mono font-medium tabular-nums rounded-md border transition-colors ${
-                activePreset === d
-                  ? 'bg-[#1D4ED8] text-white border-[#1D4ED8]'
-                  : 'bg-white text-[#334155] border-[#E2E8F0] hover:border-[#94A3B8] hover:text-[#0F172A]'
-              }`}
-              aria-label={`Load sample digit ${d}`}
-            >
-              {d}
-            </button>
-          ))}
-        </div>
+        <span className="text-xs text-[#64748B]">
+          {presetMode === 'digits' ? 'Load sample digit (0–9)' : 'Load sample letter (A–Z)'}
+        </span>
+        {presetMode === 'digits' ? (
+          <div className="grid grid-cols-10 gap-1">
+            {DIGIT_PRESETS.map((_, d) => (
+              <button
+                key={d}
+                type="button"
+                onClick={() => onSelectPreset(d)}
+                className={`h-9 text-sm font-mono font-medium tabular-nums rounded-md border transition-colors ${
+                  activePreset === d
+                    ? 'bg-[#1D4ED8] text-white border-[#1D4ED8]'
+                    : 'bg-white text-[#334155] border-[#E2E8F0] hover:border-[#94A3B8] hover:text-[#0F172A]'
+                }`}
+                aria-label={`Load sample digit ${d}`}
+              >
+                {d}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div className="grid grid-cols-9 sm:grid-cols-13 gap-1">
+            {LETTER_PRESETS.map((item, idx) => (
+              <button
+                key={item.letter}
+                type="button"
+                onClick={() => onSelectPreset(idx)}
+                className={`h-8 text-xs font-mono font-medium rounded-md border transition-colors ${
+                  activePreset === idx
+                    ? 'bg-[#1D4ED8] text-white border-[#1D4ED8]'
+                    : 'bg-white text-[#334155] border-[#E2E8F0] hover:border-[#94A3B8] hover:text-[#0F172A]'
+                }`}
+                aria-label={`Load sample letter ${item.letter}`}
+              >
+                {item.letter}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

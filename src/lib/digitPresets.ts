@@ -1,4 +1,4 @@
-import { IMG_SIZE } from './classifier';
+import { IMG_SIZE } from './ftlcModels';
 
 type SegFn = (x1: number, y1: number, x2: number, y2: number, radius?: number) => void;
 type ArcFn = (
@@ -172,3 +172,18 @@ export function normalizeMnist(src: Float64Array): Float64Array {
   }
   return out;
 }
+
+/**
+ * Rotates a 28×28 row-major grid 90 degrees clockwise around center (13.5, 13.5).
+ */
+export function rotate90CW(src: Float64Array): Float64Array {
+  const N = IMG_SIZE;
+  const out = new Float64Array(N * N);
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      out[x * N + (N - 1 - y)] = src[y * N + x];
+    }
+  }
+  return out;
+}
+
