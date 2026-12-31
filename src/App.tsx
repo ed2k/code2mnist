@@ -26,11 +26,12 @@ import { CodeComparison } from './components/CodeComparison';
 import { LettersExplorer } from './components/LettersExplorer';
 import { LettersWeightView } from './components/LettersWeightView';
 import { LettersCodeView } from './components/LettersCodeView';
+import { OcrDemo } from './components/OcrDemo';
 
-type AppMode = 'jointspin' | 'stroke' | 'letters';
+type AppMode = 'ocr' | 'letters' | 'jointspin' | 'stroke';
 
 export default function App() {
-  const [mode, setMode] = useState<AppMode>('letters');
+  const [mode, setMode] = useState<AppMode>('ocr');
   const [rawGrid, setRawGrid] = useState<Float64Array>(
     () => new Float64Array(LETTER_PRESETS[7].grid) // 'H'
   );
@@ -41,6 +42,7 @@ export default function App() {
   const [headerCopied, setHeaderCopied] = useState(false);
 
   const isLetters = mode === 'letters';
+  const isOcr = mode === 'ocr';
 
   const modelInput = useMemo(
     () => (autoCenter ? normalizeMnist(rawGrid) : rawGrid),
@@ -61,7 +63,7 @@ export default function App() {
     const switchingCategory =
       (nextMode === 'letters') !== (mode === 'letters');
     setMode(nextMode);
-    if (switchingCategory) {
+    if (switchingCategory && nextMode !== 'ocr') {
       if (nextMode === 'letters') {
         setRawGrid(new Float64Array(LETTER_PRESETS[7].grid)); // 'H'
         setActivePreset(7);
@@ -179,38 +181,60 @@ export default function App() {
             >
               Pipeline
             </a>
-            <a
-              href="#weights"
-              className="hover:text-[#0F172A] transition-colors whitespace-nowrap shrink-0"
-            >
-              Weights
-            </a>
-            <a
-              href="#code"
-              className="hover:text-[#0F172A] transition-colors whitespace-nowrap shrink-0"
-            >
-              Code
-            </a>
+            {isOcr ? (
+              <a
+                href="#how-it-works"
+                className="hover:text-[#0F172A] transition-colors whitespace-nowrap shrink-0"
+              >
+                How It Works
+              </a>
+            ) : (
+              <>
+                <a
+                  href="#weights"
+                  className="hover:text-[#0F172A] transition-colors whitespace-nowrap shrink-0"
+                >
+                  Weights
+                </a>
+                <a
+                  href="#code"
+                  className="hover:text-[#0F172A] transition-colors whitespace-nowrap shrink-0"
+                >
+                  Code
+                </a>
+              </>
+            )}
           </nav>
 
           <div className="flex items-center shrink-0">
-            <button
-              type="button"
-              onClick={handleCopyJs}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-[#0F172A] rounded-lg hover:bg-[#1E293B] transition-colors whitespace-nowrap shrink-0"
-            >
-              {headerCopied ? (
-                <>
-                  <Check className="w-3.5 h-3.5" />
-                  Copied JS
-                </>
-              ) : (
-                <>
-                  <Copy className="w-3.5 h-3.5" />
-                  Copy JS
-                </>
-              )}
-            </button>
+            {isOcr ? (
+              <a
+                href="https://github.com/YesianRohn/ocr-without-neural-nets"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-[#0F172A] rounded-lg hover:bg-[#1E293B] transition-colors whitespace-nowrap shrink-0"
+              >
+                Source Repo
+              </a>
+            ) : (
+              <button
+                type="button"
+                onClick={handleCopyJs}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-[#0F172A] rounded-lg hover:bg-[#1E293B] transition-colors whitespace-nowrap shrink-0"
+              >
+                {headerCopied ? (
+                  <>
+                    <Check className="w-3.5 h-3.5" />
+                    Copied JS
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5" />
+                    Copy JS
+                  </>
+                )}
+              </button>
+            )}
           </div>
         </div>
       </header>
@@ -222,10 +246,25 @@ export default function App() {
           <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-6 mb-10">
             <div className="max-w-2xl">
               <h1 className="text-[clamp(2rem,3.6vw,3.1rem)] font-bold tracking-tight leading-[1.08] text-[#0F172A]">
-                Sub-1 KB MNIST &amp; EMNIST Classifiers
+                {isOcr
+                  ? 'OCR Without Neural Nets'
+                  : 'Sub-1 KB MNIST & EMNIST Classifiers'}
               </h1>
               <p className="text-[15px] md:text-base text-[#475569] mt-3 leading-relaxed">
-                {isLetters ? (
+                {isOcr ? (
+                  <>
+                    Pure TypeScript browser demo modeled on{' '}
+                    <a
+                      href="https://github.com/YesianRohn/ocr-without-neural-nets"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-[#1D4ED8] hover:underline underline-offset-2"
+                    >
+                      YesianRohn/ocr-without-neural-nets
+                    </a>
+                    . Detects lines, segments characters via valley cuts &amp; dynamic programming, and reads them using 388-D handcrafted features and ridge regression.
+                  </>
+                ) : isLetters ? (
                   <>
                     Exact browser port of the 650-byte CP850 Python classifier from{' '}
                     <a
@@ -254,7 +293,15 @@ export default function App() {
                 )}
               </p>
               <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#64748B] mt-4">
-                {mode === 'letters' ? (
+                {isOcr ? (
+                  <>
+                    <span>Zero neural networks</span>
+                    <span aria-hidden="true">·</span>
+                    <span>Otsu + CC detection + DP path</span>
+                    <span aria-hidden="true">·</span>
+                    <span>Live in-browser ridge regression</span>
+                  </>
+                ) : mode === 'letters' ? (
                   <>
                     <span>650 B Python · 328 CP850 chars</span>
                     <span aria-hidden="true">·</span>
@@ -282,8 +329,19 @@ export default function App() {
               </div>
             </div>
 
-            {/* 3-Model Switcher inside workspace */}
+            {/* 4-Mode Switcher inside workspace */}
             <div className="flex flex-wrap items-center gap-1 p-1 bg-[#E2E8F0]/70 rounded-lg w-fit shrink-0">
+              <button
+                type="button"
+                onClick={() => handleSwitchMode('ocr')}
+                className={`px-3 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                  mode === 'ocr'
+                    ? 'bg-white text-[#0F172A] shadow-xs'
+                    : 'text-[#475569] hover:text-[#0F172A]'
+                }`}
+              >
+                OCR (No NN)
+              </button>
               <button
                 type="button"
                 onClick={() => handleSwitchMode('letters')}
@@ -293,7 +351,7 @@ export default function App() {
                     : 'text-[#475569] hover:text-[#0F172A]'
                 }`}
               >
-                Letters A–Z (650 B)
+                Letters (650 B)
               </button>
               <button
                 type="button"
@@ -320,7 +378,10 @@ export default function App() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-[416px_1fr] gap-10 lg:gap-12 items-start">
+          {isOcr ? (
+            <OcrDemo />
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-[416px_1fr] gap-10 lg:gap-12 items-start">
             {/* Left Zone: Interactive 28x28 Canvas */}
             <DrawingCanvas
               grid={rawGrid}
@@ -674,28 +735,39 @@ export default function App() {
               </div>
             )}
           </div>
+          )}
         </section>
 
         {/* Pipeline, Weights, and Code sections scoped to active mode */}
-        {isLetters ? (
-          <>
-            <LettersExplorer pipeline={lettersPipeline} />
-            <LettersWeightView pipeline={lettersPipeline} />
-            <LettersCodeView />
-          </>
-        ) : (
-          <>
-            <PipelineExplorer pipeline={digitPipeline} />
-            <WeightMatrixView pipeline={digitPipeline} />
-            <CodeComparison model={mode} />
-          </>
-        )}
+        {!isOcr &&
+          (isLetters ? (
+            <>
+              <LettersExplorer pipeline={lettersPipeline} />
+              <LettersWeightView pipeline={lettersPipeline} />
+              <LettersCodeView />
+            </>
+          ) : (
+            <>
+              <PipelineExplorer pipeline={digitPipeline} />
+              <WeightMatrixView pipeline={digitPipeline} />
+              <CodeComparison model={mode} />
+            </>
+          ))}
       </main>
 
       <footer className="border-t border-[#E2E8F0] mt-6">
         <div className="max-w-[1200px] mx-auto px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#64748B]">
           <span>
             FTLC Digit Lab · Ports of{' '}
+            <a
+              href="https://github.com/YesianRohn/ocr-without-neural-nets"
+              target="_blank"
+              rel="noreferrer"
+              className="hover:text-[#0F172A] underline underline-offset-2"
+            >
+              ocr-without-neural-nets
+            </a>
+            ,{' '}
             <a
               href="https://650bytes.pages.dev/"
               target="_blank"
